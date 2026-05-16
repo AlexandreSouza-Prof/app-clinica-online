@@ -105,6 +105,42 @@ export function AuthProvider({ children }) {
     }
   }
 
+  // Criar novo usuário (Padrão)
+  async function register(email, password, nomeClinica, nomeAdmin) {
+    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+    const user = userCredential.user;
+
+    // Se for o MASTER_EMAIL, cria perfil de superadmin direto
+    if (email === MASTER_EMAIL) {
+      await setDoc(doc(db, 'usuarios', user.uid), {
+        nome: nomeAdmin || "Dono do Sistema",
+        email: email,
+        role: 'superadmin'
+      });
+    } else {
+      // Se for outro usuário, cria como administrador de uma nova clínica
+      const newTenantId = `clinica_${user.uid}`;
+      const dataAdesao = new Date();
+      
+      await setDoc(doc(db, 'clinicas', newTenantId), {
+        nome: nomeClinica,
+        email: email,
+        adminId: user.uid,
+        statusAssinatura: 'ativa',
+        criadoEm: dataAdesao.toISOString(),
+        contadores: { pacientes: 0, sessoes: 0, marketing: 0 }
+      });
+
+      await setDoc(doc(db, 'usuarios', user.uid), {
+        nome: nomeAdmin,
+        email: email,
+        clinicaId: newTenantId,
+        role: 'admin'
+      });
+    }
+    return user;
+  }
+
   // Login
   async function login(email, password) {
     return await signInWithEmailAndPassword(auth, email, password);
@@ -176,6 +212,7 @@ export function AuthProvider({ children }) {
     loading,
     login,
     logout,
+    register,
     registerClinica,
     registerSuperAdmin
   };

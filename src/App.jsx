@@ -16,6 +16,8 @@ import SuperAdminDashboard from './pages/SuperAdminDashboard';
 import MarketingStudio from './pages/MarketingStudio';
 import Upgrade from './pages/Upgrade';
 import FinancialDashboard from './pages/FinancialDashboard';
+import Register from './pages/Register';
+
 
 // Proteger rotas internas das clínicas (apenas admin/funcionário)
 function PrivateRoute({ children }) {
@@ -42,6 +44,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+
       
       {/* Rota exclusiva do Dono */}
       <Route path="/superadmin" element={
