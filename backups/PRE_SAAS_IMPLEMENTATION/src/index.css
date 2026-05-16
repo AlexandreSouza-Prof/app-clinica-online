@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary-50: #fcfafc;
+  --color-primary-100: #f5edf6;
+  --color-primary-500: #cbb4d4;
+  --color-primary-600: #b598c0;
+  --color-primary-700: #93739f;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  background-color: #f8fafc;
+  color: #0f172a;
+}

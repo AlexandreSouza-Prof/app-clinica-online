@@ -1,0 +1,21 @@
+# Dependências
+node_modules/
+
+# Build
+dist/
+
+# Variáveis de ambiente (NUNCA commitar)
+.env
+.env.local
+.env.development
+.env.production
+
+# Chave do Firebase Admin (NUNCA commitar)
+scripts/serviceAccountKey.json
+
+# Backups locais
+scripts/backup-*.json
+
+# Sistema
+.DS_Store
+Thumbs.db

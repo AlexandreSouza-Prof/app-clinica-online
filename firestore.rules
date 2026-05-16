@@ -1,0 +1,92 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Funções auxiliares
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() && getUserData().role == 'superadmin';
+    }
+
+    function isAdminOfClinica(clinicaId) {
+      return isAuthenticated() &&
+        getUserData().clinicaId == clinicaId &&
+        getUserData().role == 'admin';
+    }
+
+    function getClinica(clinicaId) {
+      return get(/databases/$(database)/documents/clinicas/$(clinicaId)).data;
+    }
+    
+    function getPlano(planoId) {
+      return get(/databases/$(database)/documents/planos/$(planoId)).data;
+    }
+
+    function hasQuota(clinicaId, type) {
+      let clinica = getClinica(clinicaId);
+      let plano = getPlano(clinica.planoId);
+      return clinica.contadores[type] < plano.limites[type];
+    }
+
+    // ── Clínicas ──────────────────────────────────────────────────────────────
+    match /clinicas/{clinicaId} {
+      allow read: if isSuperAdmin() || isAdminOfClinica(clinicaId);
+      // Admin pode atualizar apenas contadores (para increment) ou configurações de marketing/tema
+      allow update: if isSuperAdmin() || (
+        isAdminOfClinica(clinicaId) && (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contadores', 'marketing', 'activeTheme', 'statusAssinatura'])
+        )
+      );
+      allow create, delete: if isSuperAdmin();
+    }
+
+    // ── Planos ──────────────────────────────────────────────────────────────
+    match /planos/{planoId} {
+      allow read: if isAuthenticated();
+      allow write: if isSuperAdmin();
+    }
+
+    // ── Usuários ──────────────────────────────────────────────────────────────
+    match /usuarios/{userId} {
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin());
+      allow create, update: if isSuperAdmin() || request.auth.uid == userId;
+      allow delete: if isSuperAdmin();
+    }
+
+    // ── Pacientes ─────────────────────────────────────────────────────────────
+    match /pacientes/{pacienteId} {
+      allow read: if isAuthenticated() && (isSuperAdmin() || resource.data.clinicaId == getUserData().clinicaId);
+      allow create: if isAuthenticated() && (
+        isSuperAdmin() || (
+          request.resource.data.clinicaId == getUserData().clinicaId &&
+          hasQuota(getUserData().clinicaId, 'pacientes')
+        )
+      );
+      allow update, delete: if isAuthenticated() && (isSuperAdmin() || resource.data.clinicaId == getUserData().clinicaId);
+    }
+
+    // ── Agendamentos ──────────────────────────────────────────────────────────
+    match /agendamentos/{agendamentoId} {
+      allow read, write: if isAuthenticated() && (isSuperAdmin() || (resource != null && resource.data.clinicaId == getUserData().clinicaId) || (request.resource != null && request.resource.data.clinicaId == getUserData().clinicaId));
+    }
+
+    // ── Sessões (Prontuários) ─────────────────────────────────────────────────
+    match /sessoes/{sessaoId} {
+      allow read: if isAuthenticated() && (isSuperAdmin() || resource.data.clinicaId == getUserData().clinicaId);
+      allow create: if isAuthenticated() && (
+        isSuperAdmin() || (
+          request.resource.data.clinicaId == getUserData().clinicaId &&
+          hasQuota(getUserData().clinicaId, 'sessoes')
+        )
+      );
+      allow update, delete: if isAuthenticated() && (isSuperAdmin() || resource.data.clinicaId == getUserData().clinicaId);
+    }
+  }
+}

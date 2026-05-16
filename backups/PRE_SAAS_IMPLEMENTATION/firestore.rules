@@ -1,0 +1,84 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Funções auxiliares
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Email master nunca pode ser excluído — proteção em nível de banco
+    function isMasterEmail(userId) {
+      return existsAfter(/databases/$(database)/documents/usuarios/$(userId)) == false
+        && get(/databases/$(database)/documents/usuarios/$(userId)).data.email == 'alexandre.a.souza@gmail.com';
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.role == 'superadmin';
+    }
+
+    function isAdminOfClinica(clinicaId) {
+      return isAuthenticated() &&
+        get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.clinicaId == clinicaId &&
+        get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function belongsToMyClinica(resource) {
+      return isAuthenticated() &&
+        resource.data.clinicaId == get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.clinicaId;
+    }
+
+    // ── Clínicas ──────────────────────────────────────────────────────────────
+    match /clinicas/{clinicaId} {
+      // Super admin pode tudo
+      // Admin só lê/escreve na sua própria clínica
+      allow read: if isSuperAdmin() || isAdminOfClinica(clinicaId);
+      allow write: if isSuperAdmin() || isAdminOfClinica(clinicaId);
+    }
+
+    // ── Usuários ──────────────────────────────────────────────────────────────
+    match /usuarios/{userId} {
+      // Usuário lê/escreve apenas o próprio perfil
+      // Super admin lê todos
+      allow read: if isAuthenticated() && (request.auth.uid == userId || isSuperAdmin());
+      allow create, update: if isSuperAdmin() || request.auth.uid == userId;
+      // NUNCA permite excluir o master admin — proteção em nível de banco
+      allow delete: if isSuperAdmin() && !isMasterEmail(userId);
+    }
+
+    // ── Pacientes ─────────────────────────────────────────────────────────────
+    match /pacientes/{pacienteId} {
+      allow read, write: if isAuthenticated() && (
+        isSuperAdmin() || belongsToMyClinica(resource)
+      );
+      // Permitir criação (resource não existe ainda)
+      allow create: if isAuthenticated() && (
+        isSuperAdmin() ||
+        request.resource.data.clinicaId == get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.clinicaId
+      );
+    }
+
+    // ── Agendamentos ──────────────────────────────────────────────────────────
+    match /agendamentos/{agendamentoId} {
+      allow read, write: if isAuthenticated() && (
+        isSuperAdmin() || belongsToMyClinica(resource)
+      );
+      allow create: if isAuthenticated() && (
+        isSuperAdmin() ||
+        request.resource.data.clinicaId == get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.clinicaId
+      );
+    }
+
+    // ── Sessões (Prontuários) ─────────────────────────────────────────────────
+    match /sessoes/{sessaoId} {
+      allow read, write: if isAuthenticated() && (
+        isSuperAdmin() || belongsToMyClinica(resource)
+      );
+      allow create: if isAuthenticated() && (
+        isSuperAdmin() ||
+        request.resource.data.clinicaId == get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.clinicaId
+      );
+    }
+  }
+}
